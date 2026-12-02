@@ -652,7 +652,7 @@ impl HookHandler<CmfHook> for OcsfAuditEmitter {
 )]
 mod tests {
     use super::*;
-    use praxis_policy_core::cmf::{ContentPart, Message, Role, ToolCall};
+    use praxis_policy_core::cmf::{ContentPart, Message, Resource, Role, ToolCall};
     use praxis_policy_core::extensions::{SecurityExtension, SubjectExtension};
     use praxis_policy_core::plugin::{OnError, PluginMode};
     use std::collections::HashMap;
@@ -764,8 +764,23 @@ mod tests {
         // payload carries no AgentExtension).
         assert_eq!(ev["api"]["request"]["uid"], "call-1");
         assert!(ev["metadata"]["correlation_uid"].is_null());
-        assert_eq!(ev["tool"]["name"], "get_compensation");
-        assert_eq!(ev["tool"]["namespace"], "hr");
+        assert_eq!(
+            ev["api"]["operation"], "tools/call",
+            "a tool call names its MCP method"
+        );
+        assert_eq!(
+            ev["ai_capability"]["name"], "get_compensation",
+            "the tool is the ai_capability"
+        );
+        assert_eq!(
+            ev["ai_capability"]["namespace"], "hr",
+            "the tool namespace rides on ai_capability"
+        );
+        assert_eq!(ev["ai_capability"]["type_id"], 1, "type_id 1 is Tool");
+        assert_eq!(
+            ev["ai_capability"]["transaction_uid"], "call-1",
+            "the per-call id correlates the call with its result"
+        );
         assert_eq!(ev["actor"]["user"]["uid"], "alice@corp.com");
         assert_eq!(ev["metadata"]["product"]["vendor_name"], "Praxis");
     }
@@ -854,7 +869,12 @@ mod tests {
             .build(&tool_payload(), &subject_ext(), "2026-07-20T12:00:00.000Z");
         assert_eq!(
             chained["metadata"]["profiles"],
-            json!(["ai_operation", "security_control", "record_integrity"])
+            json!([
+                "ai_operation",
+                "datetime",
+                "security_control",
+                "record_integrity"
+            ])
         );
 
         let unchained = OcsfAuditEmitter::new(cfg(json!({ "chain": false })))
@@ -862,7 +882,7 @@ mod tests {
             .build(&tool_payload(), &subject_ext(), "2026-07-20T12:00:00.000Z");
         assert_eq!(
             unchained["metadata"]["profiles"],
-            json!(["ai_operation", "security_control"])
+            json!(["ai_operation", "datetime", "security_control"])
         );
     }
 
@@ -1685,7 +1705,14 @@ mod tests {
         assert_eq!(ev["activity_id"], 0, "no payload -> honest Unknown");
         assert_eq!(ev["action_id"], 2);
         assert_eq!(ev["status_code"], "missing_permission");
-        assert!(ev.get("tool").is_none(), "no payload -> no tool coords");
+        assert!(
+            ev.get("ai_capability").is_none(),
+            "no payload -> no tool coords"
+        );
+        assert_eq!(
+            ev["api"]["operation"], "unknown",
+            "no payload names no operation"
+        );
         // Extension-derived context still populates.
         assert_eq!(ev["actor"]["user"]["uid"], "alice@corp.com");
     }
@@ -1821,7 +1848,8 @@ mod tests {
 
     use praxis_policy_core::extensions::{
         AgentExtension, CompletionExtension, DelegationExtension, DelegationHop,
-        FrameworkExtension, MCPExtension, StopReason, TokenUsage, ToolMetadata, WorkloadIdentity,
+        FrameworkExtension, LLMExtension, MCPExtension, StopReason, TokenUsage, ToolMetadata,
+        WorkloadIdentity,
     };
 
     /// Extensions with every audit-relevant branch populated.
@@ -1936,9 +1964,11 @@ mod tests {
         let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
         let ev = e.build(&tool_payload(), &full_ext(), "2026-06-30T12:00:00.000Z");
 
-        // ai_agent + lineage
         assert_eq!(ev["ai_agent"]["uid"], "agent-7");
-        assert_eq!(ev["ai_agent"]["parent_uid"], "orchestrator-1");
+        assert_eq!(
+            ev["unmapped"]["cmf.agent.parent_agent_id"], "orchestrator-1",
+            "agent lineage has no ai_agent member, so it rides in unmapped"
+        );
         // correlation_uid mirrors the run id (AgentExtension.conversation_id)
         // so every event of one run carries the same value; a per-event id
         // correlates nothing. It lives on `metadata`, which is where OCSF
@@ -1949,13 +1979,27 @@ mod tests {
         // message_context tokens
         assert_eq!(ev["message_context"]["total_tokens"], 150);
         assert_eq!(ev["ai_model"]["name"], "claude-opus-4-8");
-        assert_eq!(ev["duration"], 842);
-        // delegation object
-        assert_eq!(ev["delegation"]["depth"], 1);
-        assert_eq!(ev["delegation"]["chain"][0]["audience"], "workday-api");
         assert_eq!(
-            ev["delegation"]["chain"][0]["scopes_granted"][0],
-            "read_compensation"
+            ev["ai_model"]["ai_provider"], "unknown",
+            "ai_provider is required, so a missing provider is named unknown"
+        );
+        assert_eq!(ev["duration"], 842);
+        let delegation = &ev["unmapped"]["cmf.delegation"];
+        assert_eq!(
+            delegation["depth"], 1,
+            "the delegation chain rides in unmapped"
+        );
+        assert_eq!(
+            delegation["chain"][0]["audience"], "workday-api",
+            "each hop keeps its audience"
+        );
+        assert_eq!(
+            delegation["chain"][0]["scopes_granted"][0], "read_compensation",
+            "each hop keeps its granted scopes"
+        );
+        assert!(
+            ev.get("delegation").is_none(),
+            "OCSF delegation needs a uid the engine does not carry"
         );
     }
 
@@ -1991,8 +2035,16 @@ mod tests {
             ev["unmapped"]["cmf.security.labels"],
             json!(["PII", "export-controlled", "internal", "secret"])
         );
-        assert_eq!(ev["actor"]["roles"], json!(["alpha", "mid", "zeta"]));
-        assert_eq!(ev["actor"]["user"]["groups"], json!(["t1", "t2", "t3"]));
+        assert_eq!(
+            ev["unmapped"]["cmf.security.subject.roles"],
+            json!(["alpha", "mid", "zeta"]),
+            "actor has no roles member, so roles ride in unmapped"
+        );
+        assert_eq!(
+            ev["actor"]["user"]["groups"],
+            json!([{ "name": "t1" }, { "name": "t2" }, { "name": "t3" }]),
+            "groups are OCSF group objects"
+        );
     }
 
     /// Structural OCSF conformance, not full schema validation (that needs
@@ -2013,13 +2065,145 @@ mod tests {
         ] {
             assert!(ev[key].is_u64(), "{key} must be an integer");
         }
-        assert!(ev["time"].is_string(), "time must be present");
+        assert!(ev["time"].is_i64(), "time must be a millisecond epoch");
+        assert!(ev["time_dt"].is_string(), "time_dt must be present");
+        for key in ["actor", "api", "src_endpoint"] {
+            assert!(ev[key].is_object(), "{key} is required on API Activity");
+        }
+        assert!(
+            ev["api"]["operation"].is_string(),
+            "api.operation is required"
+        );
         assert!(ev["metadata"]["version"].is_string());
         assert!(ev["metadata"]["product"]["name"].is_string());
         // type_uid convention: class_uid * 100 + activity_id
         assert_eq!(
             ev["type_uid"].as_u64().unwrap(),
             ev["class_uid"].as_u64().unwrap() * 100 + ev["activity_id"].as_u64().unwrap()
+        );
+    }
+
+    #[test]
+    fn time_is_a_millisecond_epoch_beside_the_rfc_3339_form() {
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(&tool_payload(), &full_ext(), "2026-06-30T12:00:00.000Z");
+
+        assert_eq!(ev["time"], 1_782_820_800_000_i64, "time is timestamp_t");
+        assert_eq!(
+            ev["time_dt"], "2026-06-30T12:00:00.000Z",
+            "time_dt keeps the string"
+        );
+    }
+
+    #[test]
+    fn a_record_without_a_subject_or_workload_names_unknown_defaults() {
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(
+            &tool_payload(),
+            &Extensions::default(),
+            "2026-06-30T12:00:00.000Z",
+        );
+
+        assert_eq!(
+            ev["actor"],
+            json!({ "user": { "name": "unknown" } }),
+            "actor is required, so a missing subject is named unknown"
+        );
+        assert_eq!(
+            ev["src_endpoint"],
+            json!({ "name": "unknown" }),
+            "src_endpoint is required, so a missing caller is named unknown"
+        );
+    }
+
+    #[test]
+    fn a_non_rfc_3339_clock_emits_time_zero() {
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(&tool_payload(), &full_ext(), "not a timestamp");
+
+        assert_eq!(ev["time"], 0, "an unparsable clock falls back to the epoch");
+    }
+
+    #[test]
+    fn a_resource_read_lands_in_resources() {
+        let payload = MessagePayload {
+            message: Message::with_content(
+                Role::Assistant,
+                vec![ContentPart::Resource {
+                    content: Resource {
+                        uri: "file:///data.txt".to_owned(),
+                        ..Default::default()
+                    },
+                }],
+            ),
+        };
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(&payload, &full_ext(), "2026-06-30T12:00:00.000Z");
+
+        assert_eq!(
+            ev["resources"],
+            json!([{ "type": "File", "uid": "file:///data.txt" }]),
+            "a resource read lands in resources"
+        );
+        assert_eq!(
+            ev["api"]["operation"], "resources/read",
+            "a resource read names its MCP method"
+        );
+        assert!(
+            ev["api"].get("request").is_none(),
+            "a resource read has no tool call id"
+        );
+    }
+
+    #[test]
+    fn a_subject_without_an_id_names_an_unknown_user() {
+        let mut sec = SecurityExtension::default();
+        let mut subject = SubjectExtension::default();
+        subject.teams.insert("people-ops".to_owned());
+        sec.subject = Some(subject);
+        let ext = Extensions {
+            security: Some(Arc::new(sec)),
+            ..Default::default()
+        };
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(&tool_payload(), &ext, "2026-06-30T12:00:00.000Z");
+
+        assert_eq!(
+            ev["actor"]["user"],
+            json!({ "groups": [{ "name": "people-ops" }], "name": "unknown" }),
+            "a subject without an id is named unknown and keeps its groups"
+        );
+    }
+
+    #[test]
+    fn src_endpoint_names_the_caller_workload() {
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(&tool_payload(), &full_ext(), "2026-06-30T12:00:00.000Z");
+
+        assert_eq!(
+            ev["src_endpoint"],
+            json!({ "uid": "spiffe://corp/agent/hr-bot" }),
+            "the attested caller workload identifies the source"
+        );
+    }
+
+    #[test]
+    fn ai_provider_comes_from_the_llm_extension() {
+        let mut ext = full_ext();
+        ext.llm = Some(Arc::new(LLMExtension {
+            provider: Some("anthropic".to_owned()),
+            ..Default::default()
+        }));
+        let e = OcsfAuditEmitter::new(cfg(json!({ "chain": false }))).unwrap();
+        let ev = e.build(&tool_payload(), &ext, "2026-06-30T12:00:00.000Z");
+
+        assert_eq!(
+            ev["ai_model"]["ai_provider"], "anthropic",
+            "ai_model names the provider"
+        );
+        assert_eq!(
+            ev["message_context"]["service"]["name"], "anthropic",
+            "message_context names the serving provider"
         );
     }
 

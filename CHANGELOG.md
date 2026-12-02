@@ -212,6 +212,15 @@ The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/).
   location, so earlier records still verify.
   ([#400](https://github.com/praxis-proxy/policy/issues/400))
 
+- **Breaking for `audit/ocsf` record consumers:** records follow the OCSF
+  1.10.0 API Activity shape. `time` is epoch milliseconds beside `time_dt`;
+  every record carries `actor`, `src_endpoint` and `api.operation`; a tool
+  call is `ai_capability` and a resource `resources`. Subject roles, agent
+  lineage and the delegation chain move to `unmapped` `cmf.*` keys, so
+  `include_gap_fields: false` now drops them, and required values the
+  engine lacks are `"unknown"`.
+  ([#400](https://github.com/praxis-proxy/policy/issues/400))
+
 - **`identity/jwt` algorithm checks.** For every key source (`jwks_url`, `oidc_discovery` and static keys), a token whose `alg` belongs to another key family than the key its `kid` selects (for example an ES256 token naming an RSA key) now denies with `auth.algorithm_mismatch` instead of `auth.token_invalid`. The token was denied before too. An issuer whose `algorithms` list spans key families (for example `[RS256, ES256]`) now accepts a valid token of each family, where every token was previously denied. ([#290](https://github.com/praxis-proxy/policy/issues/290))
 
 - **Breaking for Rust callers:** `DecodingKeySource` adds the `OidcDiscovery`

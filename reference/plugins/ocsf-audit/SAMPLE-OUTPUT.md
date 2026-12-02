@@ -18,10 +18,11 @@ Notes on fidelity:
   without `readOnlyHint` is the honest `activity_id: 99` with a source-defined
   `activity_name` ("Invoke Tool" / "Completion"); reads (resources, prompts,
   read-only-hinted tools) are `2 (Read)` with the normalized caption.
-  `metadata.profiles` declares `ai_operation` and `security_control`, plus
-  `record_integrity` when chained. These are post-hook observations, so the
-  passive stream carries `action_id: 3 (Observed)` / `disposition_id: 17
-  (Logged)`; `SAMPLE-OUTPUT-DECISIONS.md` has the deny and modify records.
+  `metadata.profiles` declares `ai_operation`, `datetime` and
+  `security_control`, plus `record_integrity` when chained. These are
+  post-hook observations, so the passive stream carries `action_id: 3
+  (Observed)` / `disposition_id: 17 (Logged)`; `SAMPLE-OUTPUT-DECISIONS.md`
+  has the deny and modify records.
 - **Attestation shape.** Records carry `attestation_list[]`, each entry holding
   a `fingerprint` object (`algorithm_id` 3 = SHA-256, `encoding_id` 1 = Hex,
   `serialization_id` 2 = JCS, bare-hex `value`), a `chain_uid`, an attestation
@@ -70,24 +71,28 @@ Notes on fidelity:
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [
-        "people-ops"
+        {
+          "name": "people-ops"
+        }
       ],
       "uid": "alice@corp.com"
     }
   },
   "ai_agent": {
-    "conversation_uid": "conv-9",
     "instance_uid": "sess-42",
-    "parent_uid": "orchestrator-1",
-    "turn": 3,
     "uid": "agent-7"
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-001",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-001"
     }
@@ -103,7 +108,7 @@ Notes on fidelity:
         "encoding_id": 1,
         "serialization": "JCS",
         "serialization_id": 2,
-        "value": "2dcf427591f117982012c6944a96194934fba18d3d57724b545355cd392aa0da"
+        "value": "73faee132443f131a8dc5e2e91c3a3679117a028972e4deb3d256ddb8e92a3f2"
       },
       "signatures": [
         {
@@ -111,7 +116,7 @@ Notes on fidelity:
           "algorithm_id": 3,
           "serialization": "DSSE",
           "serialization_id": 5,
-          "value": "MEYCIQDAaoMCrZLEiE+7wEWNcJLBRUpV6N5WxxPmMbO/uwxyqAIhAN8qiJdlHMS3tY6xS/1TyL7oyVVEWCrqvit15RyM9WEv"
+          "value": "MEUCIQCvCHIh3/nhJhqyu+I1D2tSSp4X6KUAGuts2S5n+PjJyQIgF9sKPRGY3nxRjBncPixBdrRdKEq1PgI8NDo+08S7l5M="
         }
       ],
       "uid": "demo-chain-org-f3576cf6-att-000000"
@@ -119,22 +124,6 @@ Notes on fidelity:
   ],
   "category_uid": 6,
   "class_uid": 6003,
-  "delegation": {
-    "actor_subject_uid": "agent-7",
-    "chain": [
-      {
-        "audience": "workday-api",
-        "scopes_granted": [
-          "read_compensation"
-        ],
-        "subject_uid": "agent-7",
-        "timestamp": "1970-01-01T00:00:00+00:00",
-        "ttl_seconds": 300
-      }
-    ],
-    "depth": 1,
-    "origin_subject_uid": "alice@corp.com"
-  },
   "disposition": "Logged",
   "disposition_id": 17,
   "metadata": {
@@ -145,6 +134,7 @@ Notes on fidelity:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control",
       "record_integrity"
     ],
@@ -152,14 +142,31 @@ Notes on fidelity:
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-06-30T12:00:00.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-001"
+  "src_endpoint": {
+    "uid": "spiffe://corp/agent/hr-bot"
   },
+  "time": 1782820800000,
+  "time_dt": "2026-06-30T12:00:00.000Z",
   "type_uid": 600399,
   "unmapped": {
+    "cmf.agent.parent_agent_id": "orchestrator-1",
+    "cmf.agent.turn": 3,
+    "cmf.delegation": {
+      "actor_subject_id": "agent-7",
+      "chain": [
+        {
+          "audience": "workday-api",
+          "scopes_granted": [
+            "read_compensation"
+          ],
+          "subject_id": "agent-7",
+          "timestamp": "1970-01-01T00:00:00+00:00",
+          "ttl_seconds": 300
+        }
+      ],
+      "depth": 1,
+      "origin_subject_id": "alice@corp.com"
+    },
     "cmf.framework": {
       "framework": "langgraph",
       "framework_version": null,
@@ -178,6 +185,9 @@ Notes on fidelity:
       "PII",
       "secret"
     ],
+    "cmf.security.subject.roles": [
+      "hr"
+    ],
     "cmf.workload_identity": {
       "attested_at": null,
       "attestor": "gke-workload-identity",
@@ -194,15 +204,21 @@ Notes on fidelity:
   "action_id": 3,
   "activity_id": 99,
   "activity_name": "Completion",
+  "actor": {
+    "user": {
+      "name": "unknown"
+    }
+  },
   "ai_agent": {
-    "conversation_uid": "conv-9",
     "instance_uid": "sess-42",
-    "parent_uid": null,
-    "turn": 4,
     "uid": "agent-7"
   },
   "ai_model": {
+    "ai_provider": "unknown",
     "name": "claude-opus-4-8"
+  },
+  "api": {
+    "operation": "completion"
   },
   "attestation_list": [
     {
@@ -215,7 +231,7 @@ Notes on fidelity:
         "encoding_id": 1,
         "serialization": "JCS",
         "serialization_id": 2,
-        "value": "11dea9504789dae21d2f3882a75975b2e2778c50b068cdb741a6d648fb8e7734"
+        "value": "1109408fafc8b5d797bf14033ed57246a5ed6e45ff2fe5e41ee5f41b6fbd5132"
       },
       "prev_event": {
         "fingerprint": {
@@ -225,7 +241,7 @@ Notes on fidelity:
           "encoding_id": 1,
           "serialization": "JCS",
           "serialization_id": 2,
-          "value": "2dcf427591f117982012c6944a96194934fba18d3d57724b545355cd392aa0da"
+          "value": "73faee132443f131a8dc5e2e91c3a3679117a028972e4deb3d256ddb8e92a3f2"
         },
         "type_uid": 600399,
         "uid": "demo-chain-org-f3576cf6-000000"
@@ -236,7 +252,7 @@ Notes on fidelity:
           "algorithm_id": 3,
           "serialization": "DSSE",
           "serialization_id": 5,
-          "value": "MEYCIQCWASK2ujxLuaOZiEE3bgnEwAG8mIUy5idIeTs2CnqPrQIhAP2fJoJ02iemnluLqBOi57W1cZYpWmwqbPalQdM604ck"
+          "value": "MEYCIQCP8gK2uIvSeCirkr9sfzIJC2dmvf8mk6ECGJwuXk16CgIhAPThUtpp9uNmy6DbiBQVsSYEkbyCBs/Wz6cP3Hrit9Td"
         }
       ],
       "uid": "demo-chain-org-f3576cf6-att-000001"
@@ -250,6 +266,9 @@ Notes on fidelity:
   "message_context": {
     "completion_tokens": 28,
     "prompt_tokens": 120,
+    "service": {
+      "name": "unknown"
+    },
     "total_tokens": 148
   },
   "metadata": {
@@ -260,6 +279,7 @@ Notes on fidelity:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control",
       "record_integrity"
     ],
@@ -267,9 +287,14 @@ Notes on fidelity:
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-06-30T12:00:01.000Z",
+  "src_endpoint": {
+    "name": "unknown"
+  },
+  "time": 1782820801000,
+  "time_dt": "2026-06-30T12:00:01.000Z",
   "type_uid": 600399,
   "unmapped": {
+    "cmf.agent.turn": 4,
     "cmf.completion.stop_reason": "End",
     "signature_key_id": "demo-key-2026-07"
   }

@@ -41,9 +41,9 @@ What each record demonstrates:
 5. **Mandate draw (receipt join key).** A delegated-authority allow. The
    subject/actor split reads directly off the record: `actor.user` is the
    subject the work is done *for* (`alice@corp.com`), `ai_agent` is the acting
-   agent (`agent-7`), and the `delegation` object is the explicit edge between
-   them (`origin_subject_uid` to `actor_subject_uid`, per-hop scopes and TTL;
-   a multi-hop chain is the analog of RFC 8693 nested `act` claims). The
+   agent (`agent-7`), and `unmapped."cmf.delegation"` is the explicit edge
+   between them (`origin_subject_id` to `actor_subject_id`, per-hop scopes and
+   TTL; a multi-hop chain is the analog of RFC 8693 nested `act` claims). The
    request id at `unmapped."cmf.request.request_id"` equals the correlation id
    a signed draw receipt names, so a receipt-in-hand reconciles against this
    stream.
@@ -62,15 +62,20 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-042",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-042"
     }
@@ -86,17 +91,17 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-08-21T03:20:00.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-042"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1787282400000,
+  "time_dt": "2026-08-21T03:20:00.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.decision": {
@@ -127,6 +132,9 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -138,15 +146,20 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-042",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-042"
     }
@@ -162,17 +175,17 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-08-21T03:20:01.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-042"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1787282401000,
+  "time_dt": "2026-08-21T03:20:01.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.decision": {
@@ -203,6 +216,9 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -214,15 +230,20 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-042",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-042"
     }
@@ -238,20 +259,20 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
+  "src_endpoint": {
+    "name": "unknown"
+  },
   "status_code": "policy_denied",
   "status_detail": "cedar-pdp: subject lacks permission read_compensation on hr/get_compensation",
   "status_id": 2,
-  "time": "2026-08-21T03:20:02.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-042"
-  },
+  "time": 1787282402000,
+  "time_dt": "2026-08-21T03:20:02.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.decision": {
@@ -286,6 +307,9 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -297,15 +321,20 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-042",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-042"
     }
@@ -321,17 +350,17 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-08-21T03:20:03.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-042"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1787282403000,
+  "time_dt": "2026-08-21T03:20:03.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.decision": {
@@ -372,6 +401,9 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -383,37 +415,26 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-042",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-042"
     }
   },
   "category_uid": 6,
   "class_uid": 6003,
-  "delegation": {
-    "actor_subject_uid": "agent-7",
-    "chain": [
-      {
-        "audience": "hr-mcp",
-        "scopes_granted": [
-          "read_compensation"
-        ],
-        "subject_uid": "agent-7",
-        "timestamp": "1970-01-01T00:00:00+00:00",
-        "ttl_seconds": 300
-      }
-    ],
-    "depth": 1,
-    "origin_subject_uid": "alice@corp.com"
-  },
   "disposition": "Allowed",
   "disposition_id": 1,
   "metadata": {
@@ -423,17 +444,17 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-08-21T03:20:04.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-042"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1787282404000,
+  "time_dt": "2026-08-21T03:20:04.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.decision": {
@@ -462,9 +483,28 @@ and the seam's completeness and ordering stamps (`unmapped."aid.stream"`:
       "stream_id": "gw-1/boot-7",
       "stream_seq": 45
     },
+    "cmf.delegation": {
+      "actor_subject_id": "agent-7",
+      "chain": [
+        {
+          "audience": "hr-mcp",
+          "scopes_granted": [
+            "read_compensation"
+          ],
+          "subject_id": "agent-7",
+          "timestamp": "1970-01-01T00:00:00+00:00",
+          "ttl_seconds": 300
+        }
+      ],
+      "depth": 1,
+      "origin_subject_id": "alice@corp.com"
+    },
     "cmf.request.request_id": "corr-7f3e2a91",
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }

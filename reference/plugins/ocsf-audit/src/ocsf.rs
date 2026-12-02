@@ -13,7 +13,7 @@
 //     makes the gaps self-documenting in the emitted evidence.
 //
 // OCSF modeling: `ai_operation` is a profile, not a class. It contributes
-// `ai_agent` / `ai_model` / `message_context` to existing base classes in
+// `ai_agent` / `ai_capability` / `ai_model` / `message_context` to existing base classes in
 // the Application category (6). The host class is API Activity (6003), and
 // activity ids follow API Activity's own enum (CRUD plus 99 Other), not a
 // bespoke one: per the OCSF enum contract a known id carries the normalized
@@ -36,6 +36,8 @@ const CATEGORY_UID_APPLICATION: u32 = 6;
 /// `ai_operation` profile.
 const CLASS_UID_API_ACTIVITY: u32 = 6003;
 const SEVERITY_INFORMATIONAL: u32 = 1;
+/// Stands in for a value the schema requires and the engine does not carry.
+const UNKNOWN: &str = "unknown";
 
 /// OCSF activity on API Activity (6003): 0 Unknown, 1 Create, 2 Read,
 /// 3 Update, 4 Delete, 99 Other.
@@ -155,10 +157,10 @@ pub fn build_ai_operation(
 /// Payload-optional form of [`build_ai_operation`]. The decision-audit
 /// sink fires for every hook family, and a non-CMF dispatch (delegation,
 /// identity) carries no `MessagePayload`; the event is then built from
-/// the extensions alone, with `activity_id` 0 (Unknown) and no
-/// tool/status coordinates. The extension-derived blocks (actor,
-/// `ai_agent`, `ai_model`, delegation, gap fields) are identical either
-/// way.
+/// the extensions alone, with `activity_id` 0 (Unknown), `api.operation`
+/// "unknown", and no `ai_capability`, `resources` or status. The
+/// extension-derived blocks (`actor`, `src_endpoint`, `ai_agent`,
+/// `ai_model`, gap fields) are identical either way.
 pub fn build_event(
     payload: Option<&MessagePayload>,
     ext: &Extensions,
@@ -181,12 +183,8 @@ pub fn build_event(
         json!(CLASS_UID_API_ACTIVITY * 100 + activity.id()),
     );
     ev.insert("severity_id".into(), json!(SEVERITY_INFORMATIONAL));
-    // Known deviation from OCSF 1.10.0, listed in the README: `time` is
-    // `timestamp_t` (millisecond epoch integer) in the schema, and the
-    // RFC 3339 form belongs in `time_dt` under the `datetime` profile.
-    // Inside the hashed bytes, so it moves with the next AID-EMIT-1
-    // revision and regenerated vectors rather than here.
-    ev.insert("time".into(), json!(now_rfc3339));
+    ev.insert("time".into(), json!(epoch_millis(now_rfc3339)));
+    ev.insert("time_dt".into(), json!(now_rfc3339));
 
     // security_control profile defaults: a passive post-hook observation
     // is action_id 3 (Observed) / disposition_id 17 (Logged). When this
@@ -200,7 +198,7 @@ pub fn build_event(
     ev.insert("disposition".into(), json!("Logged"));
 
     // metadata + product (field map: `meta`/`request` -> base metadata)
-    let mut profiles = vec!["ai_operation", "security_control"];
+    let mut profiles = vec!["ai_operation", "datetime", "security_control"];
     if cfg.chain {
         profiles.push("record_integrity");
     }
@@ -214,8 +212,8 @@ pub fn build_event(
     // metadata.correlation_uid). The correlation key must be stable
     // across every event of one run, and conversation_id is the run.
     // Per-event ids (request_id, tool_call_id) correlate nothing;
-    // tool_call_id rides at api.request.uid instead (see
-    // attach_capability_coords). `correlation_uid` is an attribute of
+    // tool_call_id rides at api.request.uid instead (see `api`).
+    // `correlation_uid` is an attribute of
     // `metadata`, not of base_event.
     if let (Some(cid), Some(m)) = (correlation_uid(ext), metadata.as_object_mut()) {
         m.insert("correlation_uid".into(), json!(cid));
@@ -227,32 +225,10 @@ pub fn build_event(
         ev.insert("status_id".into(), json!(if is_err { 2 } else { 1 })); // 1=Success 2=Failure
     }
 
-    // --- actor / user (field map: SecurityExtension.SubjectExtension) -
-    if let Some(sec) = ext.security.as_ref()
-        && let Some(s) = &sec.subject
-    {
-        // roles/teams are HashSets: sort so the emitted event is
-        // canonical and the fingerprint is reproducible.
-        let mut groups: Vec<&String> = s.teams.iter().collect();
-        groups.sort_unstable();
-        let mut roles: Vec<&String> = s.roles.iter().collect();
-        roles.sort_unstable();
-        // Known deviations from OCSF 1.10.0, listed in the README: `actor`
-        // has no `roles` member, and `user.groups` is an array of `group`
-        // objects, not strings. Hashed, so they move with the next spec
-        // revision and regenerated vectors.
-        ev.insert(
-            "actor".into(),
-            json!({
-                "user": {
-                    "uid": s.id,
-                    "groups": groups,
-                },
-                // roles/permissions ride along as enrichment.
-                "roles": roles,
-            }),
-        );
-    }
+    // --- actor, src_endpoint, api (required on API Activity) ---------
+    ev.insert("actor".into(), actor(ext));
+    ev.insert("src_endpoint".into(), src_endpoint(ext));
+    ev.insert("api".into(), api(payload));
 
     // --- ai_agent (field map: AgentExtension) -------------------------
     if let Some(ag) = ext.agent.as_ref() {
@@ -261,10 +237,6 @@ pub fn build_event(
             json!({
                 "uid": ag.agent_id,
                 "instance_uid": ag.session_id,
-                // multi-agent lineage
-                "parent_uid": ag.parent_agent_id,
-                "conversation_uid": ag.conversation_id,
-                "turn": ag.turn,
             }),
         );
     }
@@ -279,42 +251,18 @@ pub fn build_event(
             mctx.insert("total_tokens".into(), json!(tok.total_tokens));
         }
         if !mctx.is_empty() {
+            mctx.insert("service".into(), json!({ "name": ai_provider(ext) }));
             ev.insert("message_context".into(), Value::Object(mctx));
         }
         if let Some(model) = &comp.model {
-            ev.insert("ai_model".into(), json!({ "name": model }));
+            ev.insert(
+                "ai_model".into(),
+                json!({ "ai_provider": ai_provider(ext), "name": model }),
+            );
         }
         if let Some(ms) = comp.latency_ms {
             ev.insert("duration".into(), json!(ms)); // base `duration` (ms)
         }
-    }
-
-    // --- delegation (field map: DelegationExtension) ------------------
-    if let Some(del) = ext.delegation.as_ref()
-        && (del.delegated || !del.chain.is_empty())
-    {
-        let chain: Vec<Value> = del
-            .chain
-            .iter()
-            .map(|hop| {
-                json!({
-                    "subject_uid": hop.subject_id,
-                    "audience": hop.audience,
-                    "scopes_granted": hop.scopes_granted,
-                    "ttl_seconds": hop.ttl_seconds,
-                    "timestamp": hop.timestamp.to_rfc3339(),
-                })
-            })
-            .collect();
-        ev.insert(
-            "delegation".into(),
-            json!({
-                "depth": del.depth,
-                "origin_subject_uid": del.origin_subject_id,
-                "actor_subject_uid": del.actor_subject_id,
-                "chain": chain,
-            }),
-        );
     }
 
     // --- tool/prompt/resource coordinates from content ----------------
@@ -396,6 +344,34 @@ fn build_unmapped_gaps(ext: &Extensions) -> Value {
         && let Some(rid) = &req.request_id
     {
         g.insert("cmf.request.request_id".into(), json!(rid));
+    }
+
+    // `actor` has no roles member.
+    if let Some(subject) = ext.security.as_ref().and_then(|sec| sec.subject.as_ref())
+        && !subject.roles.is_empty()
+    {
+        let mut roles: Vec<&String> = subject.roles.iter().collect();
+        roles.sort_unstable();
+        g.insert("cmf.security.subject.roles".into(), json!(roles));
+    }
+
+    // `ai_agent` has no lineage or turn members.
+    if let Some(agent) = ext.agent.as_ref() {
+        if let Some(parent) = &agent.parent_agent_id {
+            g.insert("cmf.agent.parent_agent_id".into(), json!(parent));
+        }
+        if let Some(turn) = agent.turn {
+            g.insert("cmf.agent.turn".into(), json!(turn));
+        }
+    }
+
+    // OCSF `delegation` requires an issuer-assigned `uid`, which the
+    // extension does not carry; a placeholder would merge unrelated
+    // delegations under one id.
+    if let Some(del) = ext.delegation.as_ref()
+        && (del.delegated || !del.chain.is_empty())
+    {
+        g.insert("cmf.delegation".into(), delegation_chain(del));
     }
 
     Value::Object(g)
@@ -631,40 +607,159 @@ fn first_tool_error(payload: &MessagePayload) -> Option<bool> {
     None
 }
 
-// Known deviation from OCSF 1.10.0, listed in the README: API Activity has
-// no top-level `tool` or `resource`; the class carries `resources`
-// (`resource_details[]`). Hashed, so it moves with the next spec revision
-// and regenerated vectors.
 fn attach_capability_coords(ev: &mut Map<String, Value>, payload: &MessagePayload) {
     for part in &payload.message.content {
         match part {
             ContentPart::ToolCall { content } => {
                 ev.insert(
-                    "tool".into(),
+                    "ai_capability".into(),
                     json!({
                         "name": content.name,
-                        "uid": content.tool_call_id,
                         "namespace": content.namespace,
+                        "transaction_uid": content.tool_call_id,
+                        "type": "Tool",
+                        "type_id": 1,
                     }),
-                );
-                // The per-call id's home is api.request.uid (one request
-                // is one tool call), not correlation_uid.
-                ev.insert(
-                    "api".into(),
-                    json!({ "request": { "uid": content.tool_call_id } }),
                 );
                 return;
             },
             ContentPart::Resource { content } => {
                 ev.insert(
-                    "resource".into(),
-                    json!({ "uri": content.uri, "type": format!("{:?}", content.resource_type) }),
+                    "resources".into(),
+                    json!([{ "type": format!("{:?}", content.resource_type), "uid": content.uri }]),
                 );
                 return;
             },
             _ => {},
         }
     }
+}
+
+/// `api` is required on API Activity, with `operation` inside it. The
+/// per-call id rides at `request.uid` (one request is one tool call), not
+/// `correlation_uid`.
+fn api(payload: Option<&MessagePayload>) -> Value {
+    let mut api = Map::new();
+    api.insert(
+        "operation".into(),
+        json!(payload.map_or(UNKNOWN, api_operation)),
+    );
+    let tool_call_id = payload
+        .and_then(|payload| {
+            payload.message.content.iter().find_map(|part| match part {
+                ContentPart::ToolCall { content } => Some(Some(&content.tool_call_id)),
+                ContentPart::ToolResult { content } => Some(Some(&content.tool_call_id)),
+                ContentPart::PromptRequest { .. }
+                | ContentPart::PromptResult { .. }
+                | ContentPart::Resource { .. }
+                | ContentPart::ResourceRef { .. } => Some(None),
+                _ => None,
+            })
+        })
+        .flatten();
+    if let Some(id) = tool_call_id {
+        api.insert("request".into(), json!({ "uid": id }));
+    }
+    Value::Object(api)
+}
+
+/// The MCP method, or `completion` for model output, named by the first
+/// content part this mapping classifies.
+fn api_operation(payload: &MessagePayload) -> &'static str {
+    let mut completion = false;
+    for part in &payload.message.content {
+        match part {
+            ContentPart::ToolCall { .. } | ContentPart::ToolResult { .. } => return "tools/call",
+            ContentPart::PromptRequest { .. } | ContentPart::PromptResult { .. } => {
+                return "prompts/get";
+            },
+            ContentPart::Resource { .. } | ContentPart::ResourceRef { .. } => {
+                return "resources/read";
+            },
+            ContentPart::Text { .. } | ContentPart::Thinking { .. } => completion = true,
+            _ => {},
+        }
+    }
+    if completion { "completion" } else { UNKNOWN }
+}
+
+/// `actor` is required on API Activity. Without a subject the record names
+/// an unknown user rather than omitting it.
+fn actor(ext: &Extensions) -> Value {
+    let Some(subject) = ext.security.as_ref().and_then(|sec| sec.subject.as_ref()) else {
+        return json!({ "user": { "name": UNKNOWN } });
+    };
+    let mut user = Map::new();
+    match &subject.id {
+        Some(id) => user.insert("uid".into(), json!(id)),
+        None => user.insert("name".into(), json!(UNKNOWN)),
+    };
+    // A `HashSet`: sorted so the emitted event is canonical.
+    let mut teams: Vec<&String> = subject.teams.iter().collect();
+    teams.sort_unstable();
+    let groups: Vec<Value> = teams
+        .into_iter()
+        .map(|team| json!({ "name": team }))
+        .collect();
+    user.insert("groups".into(), json!(groups));
+    json!({ "user": user })
+}
+
+/// `src_endpoint` is required on API Activity: the caller's attested
+/// workload when there is one, an unknown endpoint otherwise.
+fn src_endpoint(ext: &Extensions) -> Value {
+    let spiffe_id = ext
+        .security
+        .as_ref()
+        .and_then(|sec| sec.caller_workload.as_ref())
+        .and_then(|wl| wl.spiffe_id.as_ref());
+    match spiffe_id {
+        Some(id) => json!({ "uid": id }),
+        None => json!({ "name": UNKNOWN }),
+    }
+}
+
+/// `ai_model.ai_provider` is required; the LLM extension names it when the
+/// host sets one.
+fn ai_provider(ext: &Extensions) -> &str {
+    ext.llm
+        .as_ref()
+        .and_then(|llm| llm.provider.as_deref())
+        .unwrap_or(UNKNOWN)
+}
+
+/// Milliseconds since the epoch, for `timestamp_t`. A string that is not
+/// RFC 3339 yields 0 and a warning.
+fn epoch_millis(rfc3339: &str) -> i64 {
+    chrono::DateTime::parse_from_rfc3339(rfc3339).map_or_else(
+        |err| {
+            tracing::warn!(error = %err, "audit time is not RFC 3339; emitting 0");
+            0
+        },
+        |time| time.timestamp_millis(),
+    )
+}
+
+fn delegation_chain(del: &praxis_policy_core::extensions::DelegationExtension) -> Value {
+    let chain: Vec<Value> = del
+        .chain
+        .iter()
+        .map(|hop| {
+            json!({
+                "subject_id": hop.subject_id,
+                "audience": hop.audience,
+                "scopes_granted": hop.scopes_granted,
+                "ttl_seconds": hop.ttl_seconds,
+                "timestamp": hop.timestamp.to_rfc3339(),
+            })
+        })
+        .collect();
+    json!({
+        "depth": del.depth,
+        "origin_subject_id": del.origin_subject_id,
+        "actor_subject_id": del.actor_subject_id,
+        "chain": chain,
+    })
 }
 
 // The following two isolate the less-obvious accessor paths to one place

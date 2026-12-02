@@ -1,8 +1,9 @@
 # ocsf-audit
 
 An audit sink for the Praxis Policy Engine that emits each decision as an
-**OCSF API Activity event** (class 6003, with the `ai_operation` and
-`security_control` profiles), optionally wrapped in a tamper-evident
+**OCSF API Activity event** (class 6003, with the `ai_operation`,
+`datetime` and `security_control` profiles), optionally wrapped in a
+tamper-evident
 **attestation chain** and DSSE-signed. Same contract as the `audit-logger`
 reference sink: observation only, always allow, factory plus hook wiring.
 The record shape is the difference:
@@ -11,7 +12,7 @@ The record shape is the difference:
 |---|---|---|
 | Output | free-form JSON line | OCSF API Activity event |
 | Verifiability | none | hash chain (`fingerprint` to `prev_event`), DSSE-signed (ECDSA P-256) |
-| Schema | ad hoc | OCSF 1.10.0 API Activity shape, with the [deviations](#known-deviations-from-ocsf-1100) listed below |
+| Schema | ad hoc | OCSF 1.10.0 API Activity, with [defaults](#defaults-for-required-fields) for required values the engine does not carry |
 
 The engine produces the decision; this sink makes it portable and verifiable
 offline, without the engine having to own a schema. The record format is
@@ -26,19 +27,27 @@ conformance vectors.
 
 - **Base event.** `class_uid` 6003, `activity_id` from the content (2 Read
   for resources, prompts and tools with `readOnlyHint`; 99 Other with
-  `activity_name` "Invoke Tool" or "Completion"), `time`, `severity_id`,
-  `metadata.correlation_uid` from the conversation id, `metadata.uid` when
-  chaining is on.
+  `activity_name` "Invoke Tool" or "Completion"), `time` (epoch
+  milliseconds) and `time_dt` (RFC 3339) under the `datetime` profile,
+  `severity_id`, `metadata.correlation_uid` from the conversation id,
+  `metadata.uid` when chaining is on.
 - **The ruling** (`security_control`). Deny: `action_id` 2 / `disposition_id`
   2 with the violation at `status_code` / `status_detail`. Allow after a
   modification: `action_id` 4. Plain allow: 1 / 1. A post-hook observation
   with no ruling: 3 Observed / 17 Logged.
-- **Mapped objects.** `actor` (subject, roles, groups), `ai_agent` and its
-  lineage, `ai_model` and `message_context`, `delegation` with its chain,
-  `tool`, `api.request.uid` and `resource`.
-- **`unmapped`.** Fields with no native OCSF home, under their source names:
+- **Mapped objects.** `actor` (subject and groups), `src_endpoint` (the
+  caller's SPIFFE id), `api` (`operation` from the content, and
+  `request.uid` for a tool call), `ai_agent`, `ai_model` and
+  `message_context`, `ai_capability` for a tool call (with the call id at
+  `transaction_uid`) and `resources` for a resource read.
+- **`unmapped`.** Fields this mapping does not place natively, under their
+  source names:
   `cmf.completion.stop_reason`, `cmf.mcp`, `cmf.framework`,
-  `cmf.security.labels`, `cmf.workload_identity`, `cmf.request.request_id`.
+  `cmf.security.labels`, `cmf.security.subject.roles`,
+  `cmf.workload_identity`, `cmf.request.request_id`,
+  `cmf.agent.parent_agent_id`, `cmf.agent.turn` and `cmf.delegation` (the
+  delegation chain: OCSF `delegation` requires an issuer-assigned `uid`
+  that the engine does not carry).
   And the decision facts: `aid.decision` (verdict, the ordered per-plugin
   steps with the full action vocabulary including `deny_ignored` and
   `aborted`, a flat `deny_ignored` flag), `aid.span`,
@@ -94,11 +103,12 @@ plugins:
 
 **Declare the capabilities.** A sink is filtered on the same terms as any
 other plugin: the engine hands it a view built from its own `plugins:`
-entry. Of the slots this sink maps, `request`, `mcp` and `completion` are
-ungated, but the subject, `agent`, `delegation`, the security labels and
-the caller's workload identity each sit behind a read capability. Omit one
-and the records still emit, still chain and still verify, carrying no
-`actor`, `ai_agent` or `delegation` block, no labels, or no
+entry. Of the slots this sink maps, `request`, `mcp`, `completion`, `llm`
+and `framework` are ungated, but the subject, `agent`, `delegation`, the
+security labels and the caller's workload identity each sit behind a read
+capability. Omit one and the records still emit, still chain and still
+verify, carrying an unknown `actor`, no `ai_agent` block, no
+`cmf.delegation`, no labels, or an unknown `src_endpoint` and no
 `cmf.workload_identity`. That is a silent evidence loss rather than a load
 error: a verifier cannot tell "no delegation occurred" from "the sink was
 not permitted to see it". Declare all five unless a deployment
@@ -181,7 +191,7 @@ after an open or rotation, so the pathname is durable along with the records.
 | `signing_key_pem` | unset | Only for direct `OcsfAuditEmitter::new` use in tests and demos. The factory rejects inline keys, including when signing is off, because the engine would retain a printable copy in its authoritative config. |
 | `signing_key_id` | unset | JWKS `kid`, stamped at `unmapped.signature_key_id`. |
 | `authority_uid` | unset | The authority the key belongs to. Inside the hashed bytes; set it whenever signing is on. |
-| `include_gap_fields` | `true` | Emit the `cmf.*` fields under `unmapped`. |
+| `include_gap_fields` | `true` | Emit the `cmf.*` fields under `unmapped`. Off, records also lose the subject's roles, agent lineage and the delegation chain. |
 
 ## Verifying a record offline
 
@@ -241,28 +251,19 @@ The `emits_required_ocsf_base_fields` test checks structural conformance
 only; validation against the published OCSF schema is not part of this
 crate.
 
-## Known deviations from OCSF 1.10.0
+## Defaults for required fields
 
-Checked against the OCSF 1.10.0 `api_activity` event, `actor`, `user`,
-`ai_agent`, `ai_model`, `message_context`, `delegation`, `api`, and
-`dictionary`. The emitted records have these deviations:
+Checked against the OCSF 1.10.0 `api_activity` event and the objects it
+carries. Where the schema requires a value the engine does not carry, the
+record holds the default below rather than omitting the field, so a
+collector that validates against the schema accepts it:
 
-| Emitted | Schema |
+| Field | Default |
 |---|---|
-| `time` as an RFC 3339 string | `time` is `timestamp_t`, a millisecond epoch integer; the string form belongs in `time_dt`, which the `datetime` profile adds |
-| `actor.roles` | `actor` has no `roles` member |
-| `actor.user.groups` as strings | `user.groups` is an array of `group` objects |
-| top-level `tool` and `resource` | the class carries `resources` (`resource_details[]`); there is no `tool` |
-| `ai_agent.parent_uid`, `ai_agent.conversation_uid`, `ai_agent.turn` | `ai_agent` has `uid`, `instance_uid`, `name`, `type`/`type_id`, `version`, `charter` and `ai_model`; it has no lineage or turn members |
-| `ai_model` with only `name` | `ai_provider` is also required |
-| `message_context` with only token counts | at least one of `application` or `service` is required |
-| `delegation.depth`, `.origin_subject_uid`, `.actor_subject_uid`, `.chain`, with no `uid` | `uid` is required; the emitted members are not in `delegation` |
-| no `src_endpoint` | `src_endpoint` is required on API Activity |
-| `api` only on tool-call records, with only `request.uid` | `api` is required on every API Activity event, and `api.operation` is required within it |
-| `actor` only when the security extension carries a subject (the Completion record in `SAMPLE-OUTPUT.md` has none) | `actor` is required on API Activity |
+| `actor.user` | `name: "unknown"` when the request has no subject, or the subject has no id |
+| `src_endpoint` | `name: "unknown"` when the caller has no attested workload |
+| `api.operation` | `"unknown"` when the content names no MCP method and is not model output |
+| `ai_model.ai_provider`, `message_context.service.name` | `"unknown"` when the LLM extension names no provider |
 
-Fixing these deviations changes the affected fingerprints and signatures.
-The fixes are deferred to the next AID-EMIT-1 revision, alongside the change
-to link chains across process starts and regenerated vectors. Until then,
-collectors that validate against the schema must accept these deviations,
-and queries on `time` must parse a string.
+A query that filters on these fields must treat `"unknown"` as "not known
+to the engine", not as a real name.

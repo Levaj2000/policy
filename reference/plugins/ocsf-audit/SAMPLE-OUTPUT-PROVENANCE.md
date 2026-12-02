@@ -76,15 +76,20 @@ carry.
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-051",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-051"
     }
@@ -100,17 +105,17 @@ carry.
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-10-01T18:00:00.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-051"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1790877600000,
+  "time_dt": "2026-10-01T18:00:00.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.content": {
@@ -145,6 +150,9 @@ carry.
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -157,15 +165,20 @@ carry.
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-051",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-051"
     }
@@ -181,17 +194,17 @@ carry.
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-10-01T18:00:01.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-051"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1790877601000,
+  "time_dt": "2026-10-01T18:00:01.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.content": {
@@ -226,6 +239,9 @@ carry.
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -238,15 +254,20 @@ carry.
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-051",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-051"
     }
@@ -262,17 +283,17 @@ carry.
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-10-01T18:00:02.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-051"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1790877602000,
+  "time_dt": "2026-10-01T18:00:02.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.content": {
@@ -307,6 +328,9 @@ carry.
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }
@@ -319,15 +343,20 @@ carry.
   "activity_id": 99,
   "activity_name": "Invoke Tool",
   "actor": {
-    "roles": [
-      "hr"
-    ],
     "user": {
       "groups": [],
       "uid": "alice@corp.com"
     }
   },
+  "ai_capability": {
+    "name": "get_compensation",
+    "namespace": "hr",
+    "transaction_uid": "call-051",
+    "type": "Tool",
+    "type_id": 1
+  },
   "api": {
+    "operation": "tools/call",
     "request": {
       "uid": "call-051"
     }
@@ -343,17 +372,17 @@ carry.
     },
     "profiles": [
       "ai_operation",
+      "datetime",
       "security_control"
     ],
     "version": "1.10.0"
   },
   "severity_id": 1,
-  "time": "2026-10-01T18:00:03.000Z",
-  "tool": {
-    "name": "get_compensation",
-    "namespace": "hr",
-    "uid": "call-051"
+  "src_endpoint": {
+    "name": "unknown"
   },
+  "time": 1790877603000,
+  "time_dt": "2026-10-01T18:00:03.000Z",
   "type_uid": 600399,
   "unmapped": {
     "aid.content": {
@@ -388,6 +417,9 @@ carry.
     },
     "cmf.security.labels": [
       "PII"
+    ],
+    "cmf.security.subject.roles": [
+      "hr"
     ]
   }
 }

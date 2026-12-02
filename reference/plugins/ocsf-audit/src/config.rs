@@ -119,11 +119,10 @@ pub struct OcsfAuditConfig {
     /// whenever signing is on.
     pub authority_uid: Option<String>,
 
-    /// When true (default), fields that have no native OCSF home
-    /// (`completion.stop_reason`, `mcp.*`, `framework.*`, the monotonic
-    /// security labels) are emitted under OCSF `unmapped` rather than
-    /// dropped. That preserves the evidence and keeps the schema gaps
-    /// visible in the records themselves.
+    /// When true (default), fields with no native OCSF home (the `cmf.*`
+    /// keys, among them the subject's roles, agent lineage and the
+    /// delegation chain) are emitted under OCSF `unmapped` rather than
+    /// dropped. Turning it off drops that evidence from the records.
     pub include_gap_fields: bool,
 }
 
